@@ -1,0 +1,1463 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Macro Dashboard · FRED</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&family=Barlow+Condensed:wght@400;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+:root {
+  --bg:         #F0F4F8;
+  --surface:    #FFFFFF;
+  --surface2:   #F7F9FC;
+  --border:     #DDE3EC;
+  --border2:    #C8D2DF;
+  --text:       #1A2433;
+  --text-dim:   #4A5E78;
+  --text-muted: #8A9BB0;
+
+  --amber:      #C47800;
+  --amber-dim:  rgba(196,120,0,0.08);
+  --amber-mid:  rgba(196,120,0,0.18);
+  --sky:        #0079B8;
+  --sky-dim:    rgba(0,121,184,0.08);
+  --sky-mid:    rgba(0,121,184,0.18);
+  --emerald:    #00835A;
+  --emerald-dim:rgba(0,131,90,0.08);
+  --emerald-mid:rgba(0,131,90,0.18);
+
+  --up:         #1A7F3C;
+  --down:       #C0392B;
+  --neutral:    #6B7D93;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+html { scroll-behavior: smooth; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'JetBrains Mono', monospace;
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+/* ─── HEADER ─── */
+.header {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  flex-wrap: wrap;
+  padding: 14px 28px;
+  background: rgba(5, 8, 14, 0.92);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--border);
+  position: sticky;
+  top: 0;
+  z-index: 200;
+}
+
+.header-brand {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.header-title {
+  font-family: 'Barlow Condensed', sans-serif;
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: #E0ECFF;
+}
+
+.header-sub {
+  font-size: 12px;
+  color: var(--text-muted);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.header-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-right: auto;
+  margin-left: 16px;
+}
+
+.status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text-muted);
+  transition: background 0.4s;
+}
+.status-dot.live { background: var(--up); box-shadow: 0 0 6px var(--up); }
+.status-dot.loading { background: var(--amber); animation: blink 0.8s ease infinite; }
+.status-dot.error { background: var(--down); }
+
+@keyframes blink { 0%,100% { opacity:1; } 50% { opacity:0.2; } }
+
+.status-text {
+  font-size: 12px;
+  color: var(--text-dim);
+  letter-spacing: 0.08em;
+}
+
+.header-controls {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-left: auto;
+}
+
+.key-input {
+  background: var(--surface);
+  border: 1px solid var(--border2);
+  color: var(--text);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 13px;
+  padding: 6px 12px;
+  border-radius: 3px;
+  outline: none;
+  width: 270px;
+  letter-spacing: 0.04em;
+  transition: border-color 0.2s;
+}
+.key-input:focus { border-color: var(--amber); }
+.key-input::placeholder { color: var(--text-muted); }
+
+.load-btn {
+  font-family: 'Barlow Condensed', sans-serif;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  padding: 6px 18px;
+  border-radius: 3px;
+  border: none;
+  cursor: pointer;
+  background: var(--amber);
+  color: #000;
+  transition: opacity 0.15s, transform 0.1s;
+}
+.load-btn:hover:not(:disabled) { opacity: 0.85; transform: translateY(-1px); }
+.load-btn:active:not(:disabled) { transform: translateY(0); }
+.load-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+
+/* ─── DASHBOARD BODY ─── */
+.dashboard {
+  padding: 28px;
+  max-width: 1720px;
+  margin: 0 auto;
+}
+
+/* ─── INTRO ─── */
+.intro {
+  background: var(--surface);
+  border: 1px solid var(--border2);
+  border-radius: 6px;
+  padding: 20px 24px;
+  margin-bottom: 28px;
+  display: flex;
+  gap: 32px;
+  flex-wrap: wrap;
+}
+
+.intro-block { flex: 1; min-width: 240px; }
+
+.intro-label {
+  font-size: 12px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  margin-bottom: 6px;
+}
+
+.intro-text {
+  font-size: 13px;
+  line-height: 1.9;
+  color: var(--text-dim);
+}
+
+.intro-text a {
+  color: var(--sky);
+  text-decoration: none;
+}
+
+.intro-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 6px;
+}
+
+.pill {
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 2px;
+  letter-spacing: 0.06em;
+}
+.pill-amber { background: var(--amber-dim); color: var(--amber); border: 1px solid var(--amber-mid); }
+.pill-sky   { background: var(--sky-dim);   color: var(--sky);   border: 1px solid var(--sky-mid); }
+.pill-green { background: var(--emerald-dim); color: var(--emerald); border: 1px solid var(--emerald-mid); }
+
+/* ─── PANEL ─── */
+.panel {
+  margin-bottom: 44px;
+}
+
+.panel-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 14px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.panel-bar {
+  width: 3px;
+  height: 32px;
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+
+.panel-name {
+  font-family: 'Barlow Condensed', sans-serif;
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.panel-codes {
+  font-size: 12px;
+  color: var(--text-muted);
+  letter-spacing: 0.08em;
+  margin-left: 4px;
+}
+
+.panel-regime {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--text-muted);
+  letter-spacing: 0.06em;
+  text-align: right;
+  line-height: 1.7;
+  max-width: 320px;
+}
+
+/* ─── GRIDS ─── */
+.chart-grid {
+  display: grid;
+  gap: 14px;
+}
+.grid-5 { grid-template-columns: repeat(5, 1fr); }
+.grid-3 { grid-template-columns: repeat(3, 1fr); }
+.grid-2 { grid-template-columns: repeat(2, 1fr); }
+
+@media (max-width: 1400px) { .grid-5 { grid-template-columns: repeat(3, 1fr); } }
+@media (max-width: 1100px) {
+  .grid-5, .grid-3 { grid-template-columns: repeat(2, 1fr); }
+}
+@media (max-width: 700px) {
+  .grid-5, .grid-3, .grid-2 { grid-template-columns: 1fr; }
+  .dashboard { padding: 16px; }
+  .header { padding: 12px 16px; }
+  .key-input { width: 200px; }
+}
+
+/* ─── CHART CARD ─── */
+.chart-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 14px 14px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  transition: border-color 0.2s, box-shadow 0.2s;
+  position: relative;
+  overflow: hidden;
+}
+.chart-card::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 1px;
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+.panel-amber .chart-card::before { background: var(--amber); }
+.panel-sky   .chart-card::before { background: var(--sky); }
+.panel-green .chart-card::before { background: var(--emerald); }
+.chart-card:hover { border-color: var(--border2); }
+.chart-card:hover::before { opacity: 1; }
+
+/* Card header row */
+.card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-bottom: 10px;
+}
+
+.card-name {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  line-height: 1.3;
+}
+.card-id {
+  font-size: 11px;
+  color: var(--text-muted);
+  letter-spacing: 0.06em;
+  margin-top: 2px;
+}
+
+.card-value-wrap { text-align: right; }
+.card-value {
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1;
+}
+.card-date {
+  font-size: 11px;
+  color: var(--text-muted);
+  letter-spacing: 0.06em;
+  margin-top: 3px;
+}
+
+/* Chart area */
+.chart-wrap {
+  position: relative;
+  height: 120px;
+  margin-bottom: 10px;
+}
+
+.chart-loader {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 9px;
+  color: var(--text-muted);
+  letter-spacing: 0.1em;
+  background: var(--surface);
+}
+.chart-loader.hidden { display: none; }
+
+/* Stats strip */
+.stats-strip {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 5px;
+  margin-bottom: 10px;
+}
+
+.stat {
+  background: var(--bg);
+  border-radius: 3px;
+  padding: 5px 6px;
+  text-align: center;
+}
+.stat-lbl {
+  font-size: 10px;
+  color: var(--text-muted);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  margin-bottom: 3px;
+}
+.stat-val {
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+.stat-val.up   { color: var(--up); }
+.stat-val.down { color: var(--down); }
+.stat-val.neu  { color: var(--neutral); }
+.stat-val.hi   { color: var(--amber); }
+.stat-val.lo   { color: var(--sky); }
+
+/* Interpretation */
+.interp {
+  border-top: 1px solid var(--border);
+  padding-top: 9px;
+  font-size: 13px;
+  line-height: 1.75;
+  color: #7A94B5;
+  font-style: italic;
+  letter-spacing: 0.01em;
+  min-height: 38px;
+  flex: 1;
+}
+
+.interp-dots {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-muted);
+  font-style: normal;
+  font-size: 12px;
+}
+
+/* Dot loader */
+.dots span {
+  display: inline-block;
+  width: 3px; height: 3px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: dotpop 1.2s ease-in-out infinite;
+}
+.dots span:nth-child(2) { animation-delay: 0.2s; }
+.dots span:nth-child(3) { animation-delay: 0.4s; }
+@keyframes dotpop { 0%,80%,100% { transform:scale(0.6); opacity:0.3; } 40% { transform:scale(1); opacity:1; } }
+
+.err-txt {
+  color: var(--down);
+  font-style: normal;
+  font-size: 13px;
+}
+
+/* Regime signals at bottom */
+.regime-bar {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 16px 20px;
+  margin-top: 12px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+}
+
+.regime-col { }
+.regime-title {
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  margin-bottom: 6px;
+}
+.regime-item {
+  font-size: 13px;
+  line-height: 1.8;
+  color: var(--text-dim);
+}
+.regime-item strong { color: var(--up); font-weight: 600; }
+.regime-item em { color: var(--down); font-style: normal; font-weight: 600; }
+
+@media (max-width: 600px) { .regime-bar { grid-template-columns: 1fr; } }
+
+/* ─── SCORE PANEL ─── */
+.score-panel {
+  display: none;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  margin-bottom: 28px;
+  overflow: hidden;
+}
+
+.score-top {
+  display: flex;
+  align-items: stretch;
+  gap: 0;
+}
+
+.score-main {
+  padding: 28px 36px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 220px;
+  border-right: 1px solid var(--border);
+}
+
+.score-label {
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  margin-bottom: 6px;
+}
+
+.score-number {
+  font-family: 'Barlow Condensed', sans-serif;
+  font-size: 80px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  transition: color 0.6s;
+}
+
+.score-denom {
+  font-size: 24px;
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+.score-regime {
+  font-family: 'Barlow Condensed', sans-serif;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  margin-top: 6px;
+  transition: color 0.6s;
+}
+
+.score-desc {
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-top: 5px;
+  line-height: 1.6;
+  max-width: 200px;
+}
+
+/* Gauge bar */
+.score-gauge-wrap {
+  flex: 1;
+  padding: 24px 32px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 14px;
+}
+
+.gauge-track {
+  position: relative;
+  height: 12px;
+  border-radius: 6px;
+  background: var(--border);
+  overflow: hidden;
+}
+
+.gauge-fill {
+  height: 100%;
+  border-radius: 6px;
+  transition: width 1s cubic-bezier(0.4,0,0.2,1), background 0.6s;
+  width: 0%;
+}
+
+.gauge-zones {
+  display: flex;
+  font-size: 9px;
+  color: var(--text-muted);
+  letter-spacing: 0.06em;
+  justify-content: space-between;
+  margin-top: 4px;
+}
+
+/* Breakdown grid */
+.score-breakdown {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  border-top: 1px solid var(--border);
+}
+
+.breakdown-item {
+  padding: 14px 16px;
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.breakdown-item:last-child { border-right: none; }
+
+.bd-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.bd-name {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--text-dim);
+}
+
+.bd-score {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.bd-max {
+  font-size: 10px;
+  color: var(--text-muted);
+}
+
+.bd-bar-track {
+  height: 4px;
+  background: var(--border);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.bd-bar-fill {
+  height: 100%;
+  border-radius: 2px;
+  transition: width 1s cubic-bezier(0.4,0,0.2,1);
+}
+
+.bd-signal {
+  font-size: 9px;
+  color: var(--text-muted);
+  letter-spacing: 0.04em;
+  line-height: 1.4;
+}
+
+/* second row of breakdown */
+.score-breakdown-2 {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  border-top: 1px solid var(--border);
+}
+
+@media (max-width: 1200px) {
+  .score-breakdown, .score-breakdown-2 { grid-template-columns: repeat(3, 1fr); }
+  .breakdown-item { border-bottom: 1px solid var(--border); }
+}
+@media (max-width: 700px) {
+  .score-top { flex-direction: column; }
+  .score-main { border-right: none; border-bottom: 1px solid var(--border); }
+  .score-breakdown, .score-breakdown-2 { grid-template-columns: repeat(2, 1fr); }
+}
+</style>
+</head>
+<body>
+
+<!-- ═══ HEADER ═══ -->
+<div class="header">
+  <div class="header-brand">
+    <div class="header-title">Macro Dashboard</div>
+    <div class="header-sub">Druckenmiller Framework · FRED API · 10 Indicators</div>
+  </div>
+  <div class="header-status">
+    <div class="status-dot" id="statusDot"></div>
+    <div class="status-text" id="statusText">대기 중</div>
+  </div>
+  <div class="header-controls">
+    <button class="load-btn" id="loadBtn" onclick="loadDashboard()">새로고침</button>
+  </div>
+</div>
+
+<!-- ═══ DASHBOARD ═══ -->
+<div class="dashboard">
+
+  <!-- Intro -->
+  <div class="intro" id="intro">
+    <div class="intro-block">
+      <div class="intro-label">사용법</div>
+      <div class="intro-text">
+        페이지 접속 시 자동으로 데이터를 불러옵니다.<br>
+        10개 지표 차트·통계·해석이 자동 생성됩니다.
+      </div>
+    </div>
+    <div class="intro-block">
+      <div class="intro-label">업데이트 주기</div>
+      <div class="intro-text">
+        <div class="intro-pills">
+          <span class="pill pill-amber">일간: DFF DGS10 DFII10 T10YIE T10Y2Y DTWEXBGS BAMLH0A0HYM2</span>
+          <span class="pill pill-sky">주간: WALCL NFCI ICSA</span>
+        </div>
+      </div>
+    </div>
+    <div class="intro-block">
+      <div class="intro-label">드러켄밀러 프레임</div>
+      <div class="intro-text">
+        정책금리 → 실질금리 → 유동성 → 신용 → 달러 → 경기 조기균열<br>
+        이 10개로 전체 매크로 regime을 단일 페이지에서 추적합니다.
+      </div>
+    </div>
+  </div>
+
+
+  <!-- ═══ SCORE PANEL ═══ -->
+  <div class="score-panel" id="scorePanel">
+    <div class="score-top">
+      <div class="score-main">
+        <div class="score-label">Risk Regime Score</div>
+        <div class="score-number" id="scoreNum">—<span class="score-denom">/100</span></div>
+        <div class="score-regime" id="scoreRegime">—</div>
+        <div class="score-desc" id="scoreDesc">데이터 로딩 후 자동 계산됩니다.</div>
+      </div>
+      <div class="score-gauge-wrap">
+        <div style="font-size:10px;color:var(--text-muted);letter-spacing:0.1em;text-transform:uppercase;margin-bottom:4px">Risk-OFF ←────────────────────→ Risk-ON</div>
+        <div class="gauge-track">
+          <div class="gauge-fill" id="gaugeFill"></div>
+        </div>
+        <div class="gauge-zones">
+          <span>0</span>
+          <span style="color:var(--down)">Strong OFF</span>
+          <span style="color:var(--text-muted)">Mild OFF</span>
+          <span style="color:var(--neutral)">Neutral</span>
+          <span style="color:var(--up)">Mild ON</span>
+          <span style="color:var(--up)">Strong ON</span>
+          <span>100</span>
+        </div>
+        <!-- Scoring Criteria -->
+        <div style="margin-top:12px;padding:10px 14px;background:var(--bg);border-radius:4px;font-size:10px;line-height:2;color:var(--text-muted)">
+          <span style="font-weight:700;color:var(--text-dim);letter-spacing:0.08em">채점 기준</span>
+          &nbsp;·&nbsp;
+          <span style="color:var(--down)">0–24 Strong Risk-OFF</span> &nbsp;
+          <span style="color:#B85C00">25–39 Mild Risk-OFF</span> &nbsp;
+          <span style="color:var(--neutral)">40–54 Neutral</span> &nbsp;
+          <span style="color:#1A7F3C">55–74 Mild Risk-ON</span> &nbsp;
+          <span style="color:var(--up)">75–100 Strong Risk-ON</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Breakdown Row 1 -->
+    <div class="score-breakdown" id="bdRow1">
+      <!-- filled by JS -->
+    </div>
+    <!-- Breakdown Row 2 -->
+    <div class="score-breakdown-2" id="bdRow2">
+      <!-- filled by JS -->
+    </div>
+  </div>
+
+  <!-- ── PANEL 1: 금리 ── -->
+  <div class="panel panel-amber" id="panel-1" style="display:none">
+    <div class="panel-header">
+      <div class="panel-bar" style="background:var(--amber)"></div>
+      <div>
+        <div class="panel-name" style="color:var(--amber)">금리</div>
+        <div class="panel-codes">DFF · DGS10 · DFII10 · T10YIE · T10Y2Y</div>
+      </div>
+      <div class="panel-regime">
+        실질금리 ↑ + 기대인플레 ↑ → 스태그플레이션 우려<br>
+        실질금리 ↓ + 기대인플레 안정 → risk-on
+      </div>
+    </div>
+    <div class="chart-grid grid-5" id="grid-1"></div>
+  </div>
+
+  <!-- ── PANEL 2: 유동성/신용 ── -->
+  <div class="panel panel-sky" id="panel-2" style="display:none">
+    <div class="panel-header">
+      <div class="panel-bar" style="background:var(--sky)"></div>
+      <div>
+        <div class="panel-name" style="color:var(--sky)">유동성 / 신용</div>
+        <div class="panel-codes">WALCL · NFCI · BAMLH0A0HYM2</div>
+      </div>
+      <div class="panel-regime">
+        WALCL ↑ + NFCI 음수 + HY 타이트 → 유동성 완화<br>
+        WALCL ↓ + NFCI 양수 + HY 확대 → 크레딧 스트레스
+      </div>
+    </div>
+    <div class="chart-grid grid-3" id="grid-2"></div>
+  </div>
+
+  <!-- ── PANEL 3: 달러/경기 ── -->
+  <div class="panel panel-green" id="panel-3" style="display:none">
+    <div class="panel-header">
+      <div class="panel-bar" style="background:var(--emerald)"></div>
+      <div>
+        <div class="panel-name" style="color:var(--emerald)">달러 / 경기</div>
+        <div class="panel-codes">DTWEXBGS · ICSA</div>
+      </div>
+      <div class="panel-regime">
+        달러 강세 + Claims 상승 → 방어적 포지션<br>
+        달러 약세 + Claims 안정 → 글로벌 risk-on
+      </div>
+    </div>
+    <div class="chart-grid grid-2" id="grid-3"></div>
+  </div>
+
+  <!-- Regime reference -->
+  <div class="regime-bar" id="regimeBar" style="display:none">
+    <div class="regime-col">
+      <div class="regime-title">Risk-ON 시그널 조합</div>
+      <div class="regime-item">
+        <strong>실질금리 ↓</strong> + <strong>기대인플레 안정</strong> + <strong>WALCL ↑</strong> + <strong>NFCI 음수</strong>
+        → 위험자산 선호, 성장주·금·EM에 우호적
+      </div>
+    </div>
+    <div class="regime-col">
+      <div class="regime-title">방어적 시그널 조합</div>
+      <div class="regime-item">
+        <em>실질금리 ↑</em> + <em>HY 스프레드 확대</em> + <em>달러 강세</em> + <em>Claims 상승</em>
+        → 방어적 포지션, 현금·단기채·안전자산 선호
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- ═══ SCRIPT ═══ -->
+<script>
+// ─── AUTO LOAD ON START ───
+window.addEventListener('DOMContentLoaded', () => {
+  setTimeout(loadDashboard, 300);
+});
+
+// ─── CONFIG ───
+const SERIES = [
+  {
+    id: 'DFF', name: '정책금리', nameEn: 'Fed Funds Rate', panel: 1,
+    unit: '%', decimals: 2,
+    description: '연준 기준금리. 모든 자산 할인율 체계의 출발점.',
+    context: '값이 높을수록 긴축적. Pivot(방향 전환) 시점이 핵심 signal. 현재 레벨과 방향성 모두 중요.',
+    inverseColor: true
+  },
+  {
+    id: 'DGS10', name: '10년 국채', nameEn: '10Y Treasury Yield', panel: 1,
+    unit: '%', decimals: 2,
+    description: '미국 10년 국채 금리. 주식 밸류에이션·달러의 기준금리.',
+    context: '정책금리보다 시장이 먼저 반영. 실질금리+기대인플레로 분해해야 해석 가능.',
+    inverseColor: false
+  },
+  {
+    id: 'DFII10', name: '10년 실질금리', nameEn: '10Y TIPS Yield', panel: 1,
+    unit: '%', decimals: 2,
+    description: '10년 TIPS 금리. "돈이 진짜로 비싼지" 보여주는 지표.',
+    context: '상승 시 성장주·금·멀티플에 직접적 압력. 하락 시 위험자산 선호. 가장 중요한 단일 변수 중 하나.',
+    inverseColor: true
+  },
+  {
+    id: 'T10YIE', name: '기대인플레', nameEn: 'Breakeven Inflation', panel: 1,
+    unit: '%', decimals: 2,
+    description: '10년 기대인플레이션. 명목금리 상승의 원인 분리.',
+    context: '실질금리와 세트로 봐야 매크로 해석 가능. 기대인플레 상승+실질금리 하락 조합이 risk-on.',
+    inverseColor: false
+  },
+  {
+    id: 'T10Y2Y', name: '장단기 스프레드', nameEn: '10Y-2Y Spread', panel: 1,
+    unit: '%', decimals: 2,
+    description: '10년-2년 국채 금리차. 경기 사이클과 긴축 누적도.',
+    context: '역전(음수)은 침체 선행신호. steepening 방향성과 HY·Claims로 "좋은 vs 침체형" 구분.',
+    inverseColor: false
+  },
+  {
+    id: 'WALCL', name: '연준 자산', nameEn: 'Fed Total Assets', panel: 2,
+    unit: '$T', decimals: 2,
+    transform: v => v / 1_000_000,
+    description: '연준 총자산(조 달러). QE/QT 추적의 가장 직관적 proxy.',
+    context: '증가=QE/유동성 공급. 감소=QT. 자산시장과 강한 상관관계.',
+    inverseColor: false
+  },
+  {
+    id: 'NFCI', name: '금융여건', nameEn: 'Nat\'l Financial Cond.', panel: 2,
+    unit: '', decimals: 3,
+    description: '시카고 연준 금융여건지수. 양수=평균보다 타이트, 음수=루스.',
+    context: '금리·신용·주식·그림자금융 모두 포함. 양수(타이트)면 신용환경 악화, 음수면 완화적.',
+    inverseColor: true
+  },
+  {
+    id: 'BAMLH0A0HYM2', name: 'HY 스프레드', nameEn: 'ICE BofA HY OAS', panel: 2,
+    unit: '%', decimals: 2,
+    description: 'ICE BofA 하이일드 OAS. 크레딧 스트레스 바로미터.',
+    context: '확대=리스크 회피/크레딧 스트레스. 주식보다 먼저 문제를 알리는 경우 多.',
+    inverseColor: true
+  },
+  {
+    id: 'DTWEXBGS', name: '달러 인덱스', nameEn: 'Nominal Broad USD', panel: 3,
+    unit: '', decimals: 2,
+    description: '명목 광의 달러 인덱스. 글로벌 유동성의 방향키.',
+    context: '강달러=EM·원자재·달러 외 자산에 부정적. 약달러=글로벌 risk-on 환경.',
+    inverseColor: true
+  },
+  {
+    id: 'ICSA', name: '신규 실업수당', nameEn: 'Initial Claims', panel: 3,
+    unit: 'K', decimals: 0,
+    transform: v => v / 1000,
+    description: '주간 신규 실업수당 청구건수(천 건). 고용 조기균열 탐지.',
+    context: '증가=고용시장 악화. 월간 실업률보다 6-8주 빠른 선행지표. Claims 상승+HY 확대 조합을 주시.',
+    inverseColor: true
+  }
+];
+
+const PANEL_COLOR = { 1: '#E8A020', 2: '#3AAFE0', 3: '#2ECC9A' };
+
+let charts = {};
+
+// ─── UTILS ───
+function startDate() {
+  const d = new Date();
+  d.setFullYear(d.getFullYear() - 2);
+  return d.toISOString().slice(0, 10);
+}
+
+function processObs(obs, cfg) {
+  return obs
+    .filter(o => o.value !== '.')
+    .map(o => ({
+      date: o.date,
+      value: cfg.transform ? cfg.transform(+o.value) : +o.value
+    }));
+}
+
+function computeStats(data) {
+  const n = data.length;
+  if (n < 5) return null;
+  const last = data[n - 1];
+
+  const w1  = data[Math.max(0, n - 6)];
+  const m1  = data[Math.max(0, n - 22)];
+  const d3m = data.slice(Math.max(0, n - 66));
+  const d6m = data.slice(Math.max(0, n - 132));
+
+  const mean3 = d3m.reduce((s, d) => s + d.value, 0) / d3m.length;
+  const std3  = Math.sqrt(d3m.reduce((s, d) => s + (d.value - mean3) ** 2, 0) / d3m.length);
+  const z     = std3 > 0 ? (last.value - mean3) / std3 : 0;
+
+  const m = d6m.length;
+  const sx = m * (m - 1) / 2;
+  const sy = d6m.reduce((s, d) => s + d.value, 0);
+  const sxy = d6m.reduce((s, d, i) => s + i * d.value, 0);
+  const sx2 = m * (m - 1) * (2 * m - 1) / 6;
+  const denom = m * sx2 - sx * sx;
+  const slope = denom !== 0 ? (m * sxy - sx * sy) / denom : 0;
+
+  const thresh = Math.abs(last.value) * 0.0008;
+  const trend = slope > thresh ? 'up' : slope < -thresh ? 'down' : 'flat';
+
+  return { latest: last.value, date: last.date, w1: last.value - w1.value, m1: last.value - m1.value, z, trend };
+}
+
+function fmtVal(v, cfg) {
+  const n = v.toFixed(cfg.decimals);
+  if (cfg.unit === '$T') return `$${n}T`;
+  if (cfg.unit === 'K')  return `${n}K`;
+  if (cfg.unit === '%')  return `${n}%`;
+  return n;
+}
+
+function fmtChg(c, cfg) {
+  const s = c >= 0 ? '+' : '';
+  const n = c.toFixed(cfg.decimals);
+  if (cfg.unit === '$T') return `${s}$${n}T`;
+  if (cfg.unit === 'K')  return `${s}${n}K`;
+  if (cfg.unit === '%')  return `${s}${n}%`;
+  return `${s}${n}`;
+}
+
+function chgClass(c, cfg) {
+  if (Math.abs(c) < 1e-8) return 'neu';
+  const good = c > 0 ? !cfg.inverseColor : cfg.inverseColor;
+  return good ? 'up' : 'down';
+}
+
+function trendClass(t, cfg) {
+  if (t === 'flat') return 'neu';
+  const good = t === 'up' ? !cfg.inverseColor : cfg.inverseColor;
+  return good ? 'up' : 'down';
+}
+
+function trendIcon(t) {
+  return t === 'up' ? '↑' : t === 'down' ? '↓' : '→';
+}
+
+function zClass(z) {
+  if (Math.abs(z) < 0.5) return 'neu';
+  return z > 1.5 ? 'hi' : z < -1.5 ? 'lo' : z > 0 ? 'neu' : 'neu';
+}
+
+// ─── CARD HTML ───
+function cardHTML(cfg, color) {
+  return `
+  <div class="chart-card" id="card-${cfg.id}">
+    <div class="card-top">
+      <div>
+        <div class="card-name" style="color:${color}">${cfg.name}</div>
+        <div class="card-id">${cfg.id} · ${cfg.nameEn}</div>
+      </div>
+      <div class="card-value-wrap">
+        <div class="card-value" style="color:${color}" id="val-${cfg.id}">—</div>
+        <div class="card-date" id="date-${cfg.id}">—</div>
+      </div>
+    </div>
+
+    <div class="chart-wrap">
+      <canvas id="cvs-${cfg.id}"></canvas>
+      <div class="chart-loader" id="ldr-${cfg.id}">
+        <span class="dots"><span></span><span></span><span></span></span>
+      </div>
+    </div>
+
+    <div class="stats-strip">
+      <div class="stat">
+        <div class="stat-lbl">1주 변화</div>
+        <div class="stat-val" id="s1w-${cfg.id}">—</div>
+      </div>
+      <div class="stat">
+        <div class="stat-lbl">1개월 변화</div>
+        <div class="stat-val" id="s1m-${cfg.id}">—</div>
+      </div>
+      <div class="stat">
+        <div class="stat-lbl">3M Z-score</div>
+        <div class="stat-val" id="sz-${cfg.id}">—</div>
+      </div>
+      <div class="stat">
+        <div class="stat-lbl">6M 추세</div>
+        <div class="stat-val" id="st-${cfg.id}">—</div>
+      </div>
+    </div>
+
+    <div class="interp" id="int-${cfg.id}">
+      <span class="interp-dots">
+        <span class="dots"><span></span><span></span><span></span></span>
+        &nbsp;로딩 중...
+      </span>
+    </div>
+  </div>`;
+}
+
+// ─── CHART ───
+function drawChart(cfg, data, color) {
+  const display = data.slice(-252);
+  const ctx = document.getElementById(`cvs-${cfg.id}`)?.getContext('2d');
+  if (!ctx) return;
+
+  const grad = ctx.createLinearGradient(0, 0, 0, 120);
+  grad.addColorStop(0, color + '28');
+  grad.addColorStop(1, color + '00');
+
+  if (charts[cfg.id]) { charts[cfg.id].destroy(); }
+
+  charts[cfg.id] = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: display.map(d => d.date),
+      datasets: [{
+        data: display.map(d => d.value),
+        borderColor: color,
+        borderWidth: 1.5,
+        backgroundColor: grad,
+        fill: true,
+        pointRadius: 0,
+        tension: 0.35
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      animation: { duration: 500 },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: '#FFFFFF',
+          borderColor: '#C8D2DF',
+          borderWidth: 1,
+          titleColor: '#6B7D93',
+          bodyColor: '#1A2433',
+          titleFont: { family: 'JetBrains Mono', size: 9 },
+          bodyFont:  { family: 'JetBrains Mono', size: 11, weight: '600' },
+          padding: 8,
+          callbacks: {
+            title: items => items[0].label,
+            label: item => ' ' + fmtVal(item.raw, cfg)
+          }
+        }
+      },
+      scales: {
+        x: {
+          ticks: {
+            maxTicksLimit: 4, maxRotation: 0,
+            color: '#2B3D56',
+            font: { family: 'JetBrains Mono', size: 10 },
+            callback: (_, i) => display[i]?.date?.slice(0, 7) ?? ''
+          },
+          grid: { color: '#DDE3EC', lineWidth: 0.5 }
+        },
+        y: {
+          position: 'right',
+          ticks: {
+            maxTicksLimit: 4,
+            color: '#8A9BB0',
+            font: { family: 'JetBrains Mono', size: 10 },
+            callback: v => v.toFixed(cfg.decimals)
+          },
+          grid: { color: '#182235', lineWidth: 0.5 }
+        }
+      }
+    }
+  });
+}
+
+// ─── UPDATE STATS DOM ───
+function updateStats(cfg, st) {
+  document.getElementById(`val-${cfg.id}`).textContent  = fmtVal(st.latest, cfg);
+  document.getElementById(`date-${cfg.id}`).textContent = st.date;
+
+  const w1El = document.getElementById(`s1w-${cfg.id}`);
+  w1El.textContent = fmtChg(st.w1, cfg);
+  w1El.className = 'stat-val ' + chgClass(st.w1, cfg);
+
+  const m1El = document.getElementById(`s1m-${cfg.id}`);
+  m1El.textContent = fmtChg(st.m1, cfg);
+  m1El.className = 'stat-val ' + chgClass(st.m1, cfg);
+
+  const zEl = document.getElementById(`sz-${cfg.id}`);
+  zEl.textContent = st.z.toFixed(2) + 'σ';
+  zEl.className = 'stat-val ' + zClass(st.z);
+
+  const tEl = document.getElementById(`st-${cfg.id}`);
+  tEl.textContent = trendIcon(st.trend);
+  tEl.className = 'stat-val ' + trendClass(st.trend, cfg);
+}
+
+// ─── RULE-BASED INTERPRETATION ───
+function getInterp(cfg, st) {
+  const { latest, w1, m1, z, trend } = st;
+  const trendKo = trend === 'up' ? '상승' : trend === 'down' ? '하락' : '횡보';
+  const w1Str = fmtChg(w1, cfg);
+  const m1Str = fmtChg(m1, cfg);
+  const valStr = fmtVal(latest, cfg);
+
+  const zLevel = Math.abs(z) > 2 ? '극단적' : Math.abs(z) > 1.5 ? '높은' : Math.abs(z) > 0.8 ? '보통' : '낮은';
+  const zDir   = z > 0 ? '상단' : '하단';
+
+  const lines = [];
+
+  // Per-series narrative
+  if (cfg.id === 'DFF') {
+    const tight = latest >= 4.5;
+    lines.push(`현재 ${valStr}로 ${tight ? '제약적(restrictive) 영역' : '중립 수준'}에 위치한다.`);
+    lines.push(`1주 ${w1Str}, 1개월 ${m1Str} 변화로 정책 방향이 ${trend === 'flat' ? '동결 국면' : trendKo + ' 국면'}에 있다.`);
+    lines.push(tight ? '모든 자산 할인율의 기준이 높게 형성된 상태로, pivot 신호 출현 전까지는 긴축 환경 지속.' : 'Pivot 기대가 반영될 경우 위험자산에 우호적 환경으로 전환 가능.');
+  } else if (cfg.id === 'DGS10') {
+    lines.push(`10년 국채금리 ${valStr}. 시장이 연준보다 먼저 장기 성장·인플레 전망을 반영하는 금리다.`);
+    lines.push(`6개월 추세 ${trendKo}, 1개월 ${m1Str}. ${trend === 'up' ? '금리 상승은 주식 멀티플과 성장주에 직접적 압력 요인.' : '금리 하락은 밸류에이션 확장에 우호적 환경.'}`);
+    lines.push(`Z-score ${z.toFixed(2)}σ로 3개월 범위 ${zLevel} ${zDir} 위치. DFII10·T10YIE와 분해해서 봐야 원인 파악 가능.`);
+  } else if (cfg.id === 'DFII10') {
+    const tight = latest > 1.5;
+    const loose = latest < 0;
+    lines.push(`실질금리 ${valStr}. ${loose ? '음수 실질금리로 유동성이 풍부한 환경.' : tight ? '실질금리가 제약적 수준으로 상승. 성장주·금·멀티플에 부담.' : '중립 수준의 실질금리.'}`);
+    lines.push(`6개월 추세 ${trendKo}, 1개월 ${m1Str}. ${trend === 'up' ? '실질금리 상승은 위험자산 전반에 할인율 압력.' : '실질금리 하락은 risk-on의 가장 강력한 촉매 중 하나.'}`);
+    lines.push('드러켄밀러식으로 가장 중요하게 추적하는 단일 변수. T10YIE와 조합해서 regime을 확인해야 한다.');
+  } else if (cfg.id === 'T10YIE') {
+    const high = latest > 2.5;
+    const anchored = latest < 2.2;
+    lines.push(`10년 기대인플레이션 ${valStr}. ${high ? '기대인플레 상승으로 연준 긴축 장기화 우려 증가.' : anchored ? '기대인플레 안정. 연준 pivot 논의 가능한 환경.' : '기대인플레 적정 수준 유지.'}`);
+    lines.push(`1주 ${w1Str}, 1개월 ${m1Str}. ${trend === 'up' ? '인플레 기대 재상승은 명목금리 상방 압력.' : '인플레 기대 안정 또는 하락은 실질금리 경로에 유리.'}`);
+    lines.push('DFII10과 세트로 봐야 "명목금리 상승이 성장 기대인지 인플레 공포인지" 판단 가능.');
+  } else if (cfg.id === 'T10Y2Y') {
+    const inverted = latest < 0;
+    const steepening = trend === 'up';
+    lines.push(`장단기 스프레드 ${valStr}. ${inverted ? '여전히 역전 구간으로 누적 긴축의 압력이 남아있음.' : '스프레드 플러스 전환 또는 유지로 정상화 구간.'}`);
+    lines.push(`6개월 추세 ${trendKo}. ${steepening ? 'steepening 진행 중 — ICSA 및 HY 스프레드와 함께 "침체형 steepening"인지 확인 필요.' : 'flattening 또는 역전 심화는 경기 둔화 우려 신호.'}`);
+    lines.push('역전 해소가 반드시 긍정적이지 않음. ICSA 상승과 동반된 steepening은 침체 진입의 고전적 패턴.');
+  } else if (cfg.id === 'WALCL') {
+    const expanding = trend === 'up';
+    lines.push(`연준 총자산 ${valStr}. ${expanding ? 'QE 또는 자산 확장 국면. 시장 유동성 공급에 우호적.' : 'QT 또는 자산 축소 국면. 시장 유동성 흡수 중.'}`);
+    lines.push(`6개월 추세 ${trendKo}, 1개월 ${m1Str}. 자산시장과 직접적 상관관계를 가지는 변수.`);
+    lines.push('QT 환경에서는 NFCI와 HY 스프레드가 동반 악화되는지 교차 확인이 필수.');
+  } else if (cfg.id === 'NFCI') {
+    const tight = latest > 0;
+    const veryTight = latest > 0.3;
+    lines.push(`NFCI ${valStr}. ${veryTight ? '금융여건이 평균 대비 상당히 타이트. 신용환경 악화 진행 중.' : tight ? '금융여건이 평균 대비 소폭 타이트.' : '금융여건 완화적. 평균 대비 루스한 환경.'}`);
+    lines.push(`6개월 추세 ${trendKo}. ${tight ? '양수 유지는 기업·가계의 차입 조건 악화를 의미.' : '음수 구간은 신용 접근성이 양호해 경기 완충 가능.'}`);
+    lines.push('금리·신용·주식·그림자금융을 모두 포함하는 종합 금융환경 지수. BAMLH0A0HYM2와 방향성 일치 여부 확인.');
+  } else if (cfg.id === 'BAMLH0A0HYM2') {
+    const wide = latest > 500;
+    const tight2 = latest < 350;
+    lines.push(`HY 스프레드 ${valStr}. ${wide ? '스프레드 확대 — 크레딧 스트레스 또는 리스크 회피 심화.' : tight2 ? '스프레드 타이트. 크레딧 시장 낙관론 반영.' : '스프레드 중립 수준.'}`);
+    lines.push(`1주 ${w1Str}, 1개월 ${m1Str}. ${trend === 'up' ? '스프레드 확대는 주식보다 먼저 문제를 알리는 선행지표. 주의 필요.' : '스프레드 축소는 risk-on 환경의 확인 신호.'}`);
+    lines.push('ICSA 상승과 동시에 스프레드가 확대되면 경기 침체 진입의 조기 확인 패턴. 가장 중요한 교차 지표 조합.');
+  } else if (cfg.id === 'DTWEXBGS') {
+    const strong = trend === 'up';
+    lines.push(`명목 광의 달러 인덱스 ${valStr}. ${strong ? '달러 강세 추세. EM·원자재·미국 외 자산에 부정적 환경.' : '달러 약세 추세. 글로벌 risk-on과 EM 자산에 우호적.'}`);
+    lines.push(`6개월 추세 ${trendKo}, 1개월 ${m1Str}. 달러는 글로벌 유동성 방향키이자 달러 funding stress의 바로미터.`);
+    lines.push('강달러 + 실질금리 상승 + HY 확대 조합은 가장 강력한 방어적 regime 신호. 역상관 자산군 점검 필요.');
+  } else if (cfg.id === 'ICSA') {
+    const rising = trend === 'up';
+    const elevated = latest > 260;
+    lines.push(`주간 신규 실업수당 청구 ${valStr}. ${elevated ? '청구건수 증가. 고용시장에 균열 신호 포착.' : '청구건수 낮은 수준. 고용시장 여전히 견조.'}`);
+    lines.push(`6개월 추세 ${trendKo}. ${rising ? '월간 실업률보다 6-8주 빠른 선행지표. 상승 추세는 경기 둔화 조기 신호.' : '하락 또는 안정은 경기 연착륙 시나리오에 우호적.'}`);
+    lines.push('HY 스프레드 확대와 Claims 동반 상승은 드러켄밀러식 방어 포지션 전환의 핵심 트리거. 매주 추적 필수.');
+  } else {
+    lines.push(`${cfg.name} 현재 ${valStr}. 6개월 추세 ${trendKo}, 1주 변화 ${w1Str}, 1개월 변화 ${m1Str}.`);
+    lines.push(`Z-score ${z.toFixed(2)}σ로 3개월 역사적 범위 대비 ${zLevel} ${zDir} 위치.`);
+    lines.push(cfg.context);
+  }
+
+  return Promise.resolve(lines.join(' '));
+}
+
+// ─── SET STATUS ───
+function setStatus(state, text) {
+  const dot = document.getElementById('statusDot');
+  dot.className = 'status-dot ' + state;
+  document.getElementById('statusText').textContent = text;
+}
+
+// ─── MAIN LOAD ───
+async function loadDashboard() {
+  const fredKey = '';  // 서버가 환경변수에서 주입
+
+  const btn = document.getElementById('loadBtn');
+  btn.disabled = true;
+  btn.textContent = 'LOADING...';
+  setStatus('loading', '데이터 로딩 중...');
+
+  // Show panels, hide intro
+  document.getElementById('intro').style.display = 'none';
+  [1, 2, 3].forEach(p => {
+    document.getElementById(`panel-${p}`).style.display = 'block';
+  });
+  document.getElementById('scorePanel').style.display = 'none'; // 로딩 완료 후 표시
+  document.getElementById('regimeBar').style.display = 'grid';
+
+  // Clear grids + destroy charts
+  Object.values(charts).forEach(c => c.destroy());
+  charts = {};
+  ['grid-1','grid-2','grid-3'].forEach(id => {
+    document.getElementById(id).innerHTML = '';
+  });
+
+  // Build card HTML
+  SERIES.forEach(cfg => {
+    const color = PANEL_COLOR[cfg.panel];
+    const grid = document.getElementById(`grid-${cfg.panel}`);
+    grid.insertAdjacentHTML('beforeend', cardHTML(cfg, color));
+  });
+
+  // Load each series via fetch (requires localhost, not file://)
+  let loaded = 0;
+  const total = SERIES.length;
+
+  const tasks = SERIES.map(async cfg => {
+    const color = PANEL_COLOR[cfg.panel];
+    const ldr = document.getElementById('ldr-' + cfg.id);
+    const int = document.getElementById('int-' + cfg.id);
+
+    try {
+      const url = '/fred?series_id=' + cfg.id +
+        '&observation_start=' + startDate();
+
+      const res = await fetch(url);
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const json = await res.json();
+      if (json.error_message) throw new Error(json.error_message);
+
+      const data = processObs(json.observations, cfg);
+      if (!data.length) throw new Error('데이터 없음');
+
+      const st = computeStats(data);
+      if (!st) throw new Error('통계 계산 불가');
+
+      ldr.classList.add('hidden');
+      drawChart(cfg, data, color);
+      updateStats(cfg, st);
+
+      // store for scoring
+      scorecardData[cfg.id] = { latest: st.latest, st };
+
+      loaded++;
+      setStatus('loading', loaded + '/' + total + ' 로딩 완료');
+
+      int.innerHTML = '<span class="interp-dots"><span class="dots"><span></span><span></span><span></span></span>&nbsp;해석 생성 중...</span>';
+      getInterp(cfg, st)
+        .then(txt => { int.textContent = txt; })
+        .catch(e  => { int.innerHTML = '<span class="err-txt">해석 오류: ' + e.message + '</span>'; });
+
+    } catch (e) {
+      ldr.classList.add('hidden');
+      int.innerHTML = '<span class="err-txt">오류: ' + e.message + '</span>';
+      document.getElementById('val-' + cfg.id).textContent = 'ERR';
+      document.getElementById('date-' + cfg.id).textContent = e.message.slice(0, 28);
+      console.error(cfg.id, e);
+    }
+  });
+
+  await Promise.allSettled(tasks);
+
+  computeAndRenderScore();
+
+  const now = new Date().toLocaleString('ko-KR');
+  setStatus('live', `업데이트 완료 · ${now}`);
+  btn.disabled = false;
+  btn.textContent = '새로고침';
+}
+
+// ═══ RISK SCORE ENGINE ═══
+const SCORE_CRITERIA = [
+  {
+    id: 'DFII10', name: '실질금리', max: 20,
+    calc: (v, st) => {
+      // 낮을수록 risk-on
+      if (v < 0)    return { pts: 20, signal: '음수 실질금리 · 유동성 풍부' };
+      if (v < 0.5)  return { pts: 17, signal: '매우 낮은 실질금리' };
+      if (v < 1.0)  return { pts: 13, signal: '낮은 실질금리' };
+      if (v < 1.5)  return { pts: 8,  signal: '중립 수준' };
+      if (v < 2.0)  return { pts: 4,  signal: '제약적 실질금리' };
+                    return { pts: 0,  signal: '강한 긴축 · 자산 압력' };
+    }
+  },
+  {
+    id: 'BAMLH0A0HYM2', name: 'HY 스프레드', max: 18,
+    calc: (v, st) => {
+      // 낮을수록 risk-on (단위: bps)
+      const bps = v * 100;
+      if (bps < 300) return { pts: 18, signal: '스프레드 타이트 · 크레딧 양호' };
+      if (bps < 350) return { pts: 14, signal: '스프레드 낮음' };
+      if (bps < 400) return { pts: 9,  signal: '중립 수준' };
+      if (bps < 500) return { pts: 4,  signal: '스프레드 확대 주의' };
+                     return { pts: 0,  signal: '크레딧 스트레스' };
+    }
+  },
+  {
+    id: 'NFCI', name: '금융여건', max: 12,
+    calc: (v, st) => {
+      // 음수일수록 완화적 = risk-on
+      if (v < -0.5)  return { pts: 12, signal: '금융여건 매우 완화적' };
+      if (v < -0.2)  return { pts: 9,  signal: '완화적 금융여건' };
+      if (v < 0)     return { pts: 6,  signal: '중립 (소폭 완화)' };
+      if (v < 0.2)   return { pts: 3,  signal: '소폭 타이트' };
+                     return { pts: 0,  signal: '타이트한 금융여건' };
+    }
+  },
+  {
+    id: 'T10Y2Y', name: '장단기 스프레드', max: 10,
+    calc: (v, st) => {
+      if (v > 1.0)  return { pts: 10, signal: '스티프닝 · 정상 곡선' };
+      if (v > 0.5)  return { pts: 8,  signal: '완만한 우상향' };
+      if (v > 0)    return { pts: 5,  signal: '플랫 (소폭 플러스)' };
+      if (v > -0.5) return { pts: 2,  signal: '소폭 역전' };
+                    return { pts: 0,  signal: '역전 · 침체 경고' };
+    }
+  },
+  {
+    id: 'WALCL', name: '연준 자산', max: 10,
+    calc: (v, st) => {
+      // 추세 기반
+      if (st.trend === 'up')   return { pts: 10, signal: 'QE/자산 확장 · 유동성 공급' };
+      if (st.trend === 'flat') return { pts: 5,  signal: '횡보 · 중립' };
+                               return { pts: 0,  signal: 'QT · 유동성 흡수' };
+    }
+  },
+  {
+    id: 'ICSA', name: '신규 실업수당', max: 10,
+    calc: (v, st) => {
+      // 낮을수록 고용 양호 = risk-on (단위: K)
+      if (v < 210)  return { pts: 10, signal: '고용시장 견조' };
+      if (v < 230)  return { pts: 8,  signal: '양호한 고용' };
+      if (v < 250)  return { pts: 5,  signal: '중립' };
+      if (v < 280)  return { pts: 2,  signal: '균열 신호' };
+                    return { pts: 0,  signal: '고용 악화 경보' };
+    }
+  },
+  {
+    id: 'DFF', name: '정책금리 방향', max: 8,
+    calc: (v, st) => {
+      // 인하 방향이 risk-on
+      if (st.trend === 'down') return { pts: 8, signal: '인하 사이클 · pivot' };
+      if (st.trend === 'flat') return { pts: 4, signal: '동결 국면' };
+                               return { pts: 0, signal: '인상 사이클 · 긴축' };
+    }
+  },
+  {
+    id: 'T10YIE', name: '기대인플레', max: 7,
+    calc: (v, st) => {
+      // 2~2.5% 골디락스 구간
+      if (v >= 1.8 && v <= 2.5) return { pts: 7, signal: '골디락스 구간' };
+      if (v >= 1.5 && v <= 2.8) return { pts: 4, signal: '허용 가능 범위' };
+      if (v > 2.8)               return { pts: 1, signal: '인플레 우려 ↑' };
+                                 return { pts: 2, signal: '디플레 우려' };
+    }
+  },
+  {
+    id: 'DTWEXBGS', name: '달러 방향', max: 5,
+    calc: (v, st) => {
+      // 약달러가 risk-on
+      if (st.trend === 'down') return { pts: 5, signal: '약달러 · 글로벌 risk-on' };
+      if (st.trend === 'flat') return { pts: 3, signal: '달러 횡보' };
+                               return { pts: 0, signal: '강달러 · EM 압박' };
+    }
+  }
+];
+
+// 색상
+function scoreColor(score) {
+  if (score >= 75) return '#1A7F3C';
+  if (score >= 55) return '#2E9E5A';
+  if (score >= 40) return '#6B7D93';
+  if (score >= 25) return '#B85C00';
+  return '#C0392B';
+}
+
+function regimeLabel(score) {
+  if (score >= 75) return { label: 'STRONG RISK-ON',  desc: '유동성 완화·신용 양호·달러 약세. 위험자산 선호 환경. 성장주·EM·원자재에 우호적.' };
+  if (score >= 55) return { label: 'MILD RISK-ON',    desc: '대체로 우호적이나 일부 경계 요인 존재. 선별적 위험 선호 가능.' };
+  if (score >= 40) return { label: 'NEUTRAL',          desc: '방향성 불분명. 혼재된 시그널. 포지션 축소·관망 고려.' };
+  if (score >= 25) return { label: 'MILD RISK-OFF',   desc: '긴축·크레딧 스트레스 누적. 방어적 포지션 강화 고려.' };
+  return           { label: 'STRONG RISK-OFF',         desc: '실질금리 고점·HY 확대·달러 강세·Claims 상승. 현금·단기채·안전자산 우선.' };
+}
+
+const scorecardData = {};  // 지표별 최신 데이터 저장
+
+function computeAndRenderScore() {
+  let total = 0;
+  const maxTotal = SCORE_CRITERIA.reduce((s, c) => s + c.max, 0);
+  const items = [];
+
+  for (const crit of SCORE_CRITERIA) {
+    const d = scorecardData[crit.id];
+    if (!d) { items.push({ ...crit, pts: 0, signal: '데이터 없음', pct: 0 }); continue; }
+    const result = crit.calc(d.latest, d.st);
+    total += result.pts;
+    const pct = Math.round(result.pts / crit.max * 100);
+    items.push({ ...crit, pts: result.pts, signal: result.signal, pct });
+  }
+
+  const score = Math.round(total / maxTotal * 100);
+  const color = scoreColor(score);
+  const regime = regimeLabel(score);
+
+  // Update score number
+  document.getElementById('scoreNum').innerHTML =
+    score + '<span class="score-denom">/100</span>';
+  document.getElementById('scoreNum').style.color = color;
+
+  const regimeEl = document.getElementById('scoreRegime');
+  regimeEl.textContent = regime.label;
+  regimeEl.style.color = color;
+
+  document.getElementById('scoreDesc').textContent = regime.desc;
+
+  // Gauge
+  const fill = document.getElementById('gaugeFill');
+  fill.style.width = score + '%';
+  fill.style.background = `linear-gradient(90deg, #C0392B 0%, #B85C00 25%, #6B7D93 40%, #2E9E5A 55%, #1A7F3C 100%)`;
+
+  // Breakdown rows
+  const row1 = items.slice(0, 5);
+  const row2 = items.slice(5);
+
+  function renderRow(rowEl, rowItems) {
+    rowEl.innerHTML = rowItems.map(item => {
+      const c = scoreColor(item.pts / item.max * 100);
+      return `
+      <div class="breakdown-item">
+        <div class="bd-header">
+          <div class="bd-name">${item.name}</div>
+          <div class="bd-score" style="color:${c}">${item.pts}<span class="bd-max">/${item.max}</span></div>
+        </div>
+        <div class="bd-bar-track">
+          <div class="bd-bar-fill" style="width:${item.pct}%;background:${c}"></div>
+        </div>
+        <div class="bd-signal">${item.signal}</div>
+      </div>`;
+    }).join('');
+  }
+
+  renderRow(document.getElementById('bdRow1'), row1);
+  renderRow(document.getElementById('bdRow2'), row2);
+
+  document.getElementById('scorePanel').style.display = 'block';
+}
+</script>
+</body>
+</html>
