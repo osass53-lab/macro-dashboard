@@ -1238,9 +1238,8 @@ async function loadDashboard() {
         '&observation_start=' + startDate();
 
       const res = await fetch(url);
-      if (!res.ok) throw new Error('HTTP ' + res.status);
       const json = await res.json();
-      if (json.error_message) throw new Error(json.error_message);
+      if (!res.ok || json.error_message) throw new Error(json.error_message || 'HTTP ' + res.status);
 
       const data = processObs(json.observations, cfg);
       if (!data.length) throw new Error('데이터 없음');
