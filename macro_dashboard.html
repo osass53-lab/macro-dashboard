@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Macro Dashboard · FRED</title>
+<title>OSAZ의 Macro Dashboard · FRED</title>
 <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&family=Barlow+Condensed:wght@400;600;700;800&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <style>
@@ -632,6 +632,73 @@ body {
   .score-main { border-right: none; border-bottom: 1px solid var(--border); }
   .score-breakdown, .score-breakdown-2 { grid-template-columns: repeat(2, 1fr); }
 }
+
+/* ─── SCORE HISTORY ─── */
+.score-history {
+  border-top: 1px solid var(--border);
+  padding: 18px 24px 20px;
+}
+.sh-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+.sh-title {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+.sh-range {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+}
+.sh-btn {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  padding: 4px 12px;
+  border-radius: 3px;
+  border: 1px solid var(--border2);
+  background: var(--bg);
+  color: var(--text-dim);
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.sh-btn:hover { border-color: var(--text-muted); }
+.sh-btn.active {
+  background: var(--text);
+  color: var(--surface);
+  border-color: var(--text);
+}
+.sh-chart-wrap {
+  position: relative;
+  height: 200px;
+}
+.sh-legend {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+  font-size: 9px;
+  color: var(--text-muted);
+  letter-spacing: 0.04em;
+}
+.sh-legend span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.sh-swatch {
+  width: 10px; height: 3px; border-radius: 2px;
+}
+@media (max-width: 700px) {
+  .score-history { padding: 14px 16px 16px; }
+  .sh-chart-wrap { height: 160px; }
+}
 </style>
 </head>
 <body>
@@ -639,7 +706,7 @@ body {
 <!-- ═══ HEADER ═══ -->
 <div class="header">
   <div class="header-brand">
-    <div class="header-title">Macro Dashboard</div>
+    <div class="header-title">OSAZ의 Macro Dashboard</div>
     <div class="header-sub">Druckenmiller Framework · FRED API · 10 Indicators</div>
   </div>
   <div class="header-status">
@@ -725,6 +792,29 @@ body {
     <!-- Breakdown Row 2 -->
     <div class="score-breakdown-2" id="bdRow2">
       <!-- filled by JS -->
+    </div>
+
+    <!-- Score History Chart -->
+    <div class="score-history">
+      <div class="sh-head">
+        <div class="sh-title">Score History · 점수 추이</div>
+        <div class="sh-range">
+          <button class="sh-btn" data-range="63">3M</button>
+          <button class="sh-btn" data-range="126">6M</button>
+          <button class="sh-btn active" data-range="252">1Y</button>
+          <button class="sh-btn" data-range="9999">ALL</button>
+        </div>
+      </div>
+      <div class="sh-chart-wrap">
+        <canvas id="scoreHistChart"></canvas>
+      </div>
+      <div class="sh-legend">
+        <span><i class="sh-swatch" style="background:#C0392B"></i>0–24 Strong OFF</span>
+        <span><i class="sh-swatch" style="background:#B85C00"></i>25–39 Mild OFF</span>
+        <span><i class="sh-swatch" style="background:#6B7D93"></i>40–54 Neutral</span>
+        <span><i class="sh-swatch" style="background:#2E9E5A"></i>55–74 Mild ON</span>
+        <span><i class="sh-swatch" style="background:#1A7F3C"></i>75–100 Strong ON</span>
+      </div>
     </div>
   </div>
 
@@ -1213,6 +1303,7 @@ async function loadDashboard() {
   // Clear grids + destroy charts
   Object.values(charts).forEach(c => c.destroy());
   charts = {};
+  scoreHistData = [];   // 히스토리 캐시 초기화
   ['grid-1','grid-2','grid-3'].forEach(id => {
     document.getElementById(id).innerHTML = '';
   });
@@ -1251,8 +1342,8 @@ async function loadDashboard() {
       drawChart(cfg, data, color);
       updateStats(cfg, st);
 
-      // store for scoring
-      scorecardData[cfg.id] = { latest: st.latest, st };
+      // store for scoring (전체 히스토리 포함)
+      scorecardData[cfg.id] = { latest: st.latest, st, data };
 
       loaded++;
       setStatus('loading', loaded + '/' + total + ' 로딩 완료');
@@ -1274,6 +1365,7 @@ async function loadDashboard() {
   await Promise.allSettled(tasks);
 
   computeAndRenderScore();
+  renderScoreHistory();
 
   const now = new Date().toLocaleString('ko-KR');
   setStatus('live', `업데이트 완료 · ${now}`);
@@ -1457,6 +1549,225 @@ function computeAndRenderScore() {
 
   document.getElementById('scorePanel').style.display = 'block';
 }
+
+// ═══ SCORE HISTORY ENGINE ═══
+let scoreHistChart = null;
+let scoreHistData  = [];   // [{date, score}]
+
+// 시계열을 공통 날짜축에 forward-fill
+function alignToSpine(series, spine) {
+  const out = new Array(spine.length).fill(null);
+  let j = 0, last = null;
+  for (let i = 0; i < spine.length; i++) {
+    while (j < series.length && series[j].date <= spine[i]) {
+      last = series[j].value;
+      j++;
+    }
+    out[i] = last;
+  }
+  return out;
+}
+
+// 각 시점의 6개월 추세 (선형회귀 기울기 부호)
+function rollingTrend(values, window) {
+  const n = values.length;
+  const out = new Array(n).fill('flat');
+  for (let i = 0; i < n; i++) {
+    const start = Math.max(0, i - window + 1);
+    const seg = [];
+    for (let k = start; k <= i; k++) {
+      if (values[k] !== null) seg.push(values[k]);
+    }
+    const m = seg.length;
+    if (m < 10) continue;
+    let sx = 0, sy = 0, sxy = 0, sx2 = 0;
+    for (let k = 0; k < m; k++) {
+      sx += k; sy += seg[k]; sxy += k * seg[k]; sx2 += k * k;
+    }
+    const denom = m * sx2 - sx * sx;
+    if (denom === 0) continue;
+    const slope = (m * sxy - sx * sy) / denom;
+    const level = Math.abs(seg[m - 1]) || 1;
+    const th = level * 0.0008;
+    out[i] = slope > th ? 'up' : slope < -th ? 'down' : 'flat';
+  }
+  return out;
+}
+
+// 날짜별 점수 계산
+function buildScoreHistory() {
+  // 1) 날짜축: 일간 시리즈 중 관측치가 가장 많은 것
+  let spine = null;
+  let bestLen = 0;
+  for (const id of ['DGS10', 'DFII10', 'T10Y2Y', 'DFF', 'DTWEXBGS']) {
+    const d = scorecardData[id];
+    if (d && d.data && d.data.length > bestLen) {
+      bestLen = d.data.length;
+      spine = d.data.map(x => x.date);
+    }
+  }
+  if (!spine || spine.length < 30) return [];
+
+  // 2) 각 지표를 날짜축에 정렬 + 추세 사전계산
+  const aligned = {};
+  const trends  = {};
+  for (const crit of SCORE_CRITERIA) {
+    const d = scorecardData[crit.id];
+    if (!d || !d.data) continue;
+    const vals = alignToSpine(d.data, spine);
+    aligned[crit.id] = vals;
+    trends[crit.id]  = rollingTrend(vals, 132);
+  }
+
+  // 3) 시점별 점수
+  const maxTotal = SCORE_CRITERIA.reduce((s, c) => s + c.max, 0);
+  const result = [];
+  for (let i = 0; i < spine.length; i++) {
+    let total = 0, valid = 0;
+    for (const crit of SCORE_CRITERIA) {
+      const vals = aligned[crit.id];
+      if (!vals || vals[i] === null) continue;
+      const fakeSt = { trend: trends[crit.id][i] };
+      try {
+        total += crit.calc(vals[i], fakeSt).pts;
+        valid++;
+      } catch (e) { /* skip */ }
+    }
+    if (valid < 5) continue;   // 지표 절반 이상 있어야 유효
+    result.push({ date: spine[i], score: Math.round(total / maxTotal * 100) });
+  }
+  return result;
+}
+
+// 차트 렌더
+function renderScoreHistory(rangeDays) {
+  if (!scoreHistData.length) {
+    scoreHistData = buildScoreHistory();
+  }
+  if (!scoreHistData.length) return;
+
+  const days = rangeDays || 252;
+  const view = scoreHistData.slice(-days);
+
+  const ctx = document.getElementById('scoreHistChart');
+  if (!ctx) return;
+  if (scoreHistChart) scoreHistChart.destroy();
+
+  // 구간별 배경 밴드
+  const bandPlugin = {
+    id: 'scoreBands',
+    beforeDraw(chart) {
+      const { ctx, chartArea, scales } = chart;
+      if (!chartArea || !scales.y) return;
+      const bands = [
+        [0,  25, 'rgba(192,57,43,0.07)'],
+        [25, 40, 'rgba(184,92,0,0.07)'],
+        [40, 55, 'rgba(107,125,147,0.06)'],
+        [55, 75, 'rgba(46,158,90,0.07)'],
+        [75,100, 'rgba(26,127,60,0.09)']
+      ];
+      ctx.save();
+      for (const [lo, hi, col] of bands) {
+        const yTop = scales.y.getPixelForValue(hi);
+        const yBot = scales.y.getPixelForValue(lo);
+        ctx.fillStyle = col;
+        ctx.fillRect(chartArea.left, yTop, chartArea.right - chartArea.left, yBot - yTop);
+      }
+      ctx.restore();
+    }
+  };
+
+  // 점수별 선 색상 (세그먼트)
+  const segColor = c => {
+    const v = c.p1.parsed.y;
+    if (v >= 75) return '#1A7F3C';
+    if (v >= 55) return '#2E9E5A';
+    if (v >= 40) return '#6B7D93';
+    if (v >= 25) return '#B85C00';
+    return '#C0392B';
+  };
+
+  scoreHistChart = new Chart(ctx.getContext('2d'), {
+    type: 'line',
+    data: {
+      labels: view.map(d => d.date),
+      datasets: [{
+        data: view.map(d => d.score),
+        borderWidth: 2,
+        pointRadius: 0,
+        pointHoverRadius: 4,
+        tension: 0.25,
+        fill: false,
+        borderColor: '#6B7D93',
+        segment: { borderColor: segColor }
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      animation: { duration: 600 },
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: '#FFFFFF',
+          borderColor: '#C8D2DF',
+          borderWidth: 1,
+          titleColor: '#6B7D93',
+          bodyColor: '#1A2433',
+          titleFont: { family: 'JetBrains Mono', size: 10 },
+          bodyFont:  { family: 'JetBrains Mono', size: 13, weight: '700' },
+          padding: 10,
+          displayColors: false,
+          callbacks: {
+            title: it => it[0].label,
+            label: it => {
+              const v = it.raw;
+              const lbl = v >= 75 ? 'Strong Risk-ON'
+                        : v >= 55 ? 'Mild Risk-ON'
+                        : v >= 40 ? 'Neutral'
+                        : v >= 25 ? 'Mild Risk-OFF'
+                        : 'Strong Risk-OFF';
+              return '  ' + v + '/100  ·  ' + lbl;
+            }
+          }
+        }
+      },
+      scales: {
+        x: {
+          ticks: {
+            maxTicksLimit: 8, maxRotation: 0,
+            color: '#8A9BB0',
+            font: { family: 'JetBrains Mono', size: 10 },
+            callback: (_, i) => view[i] ? view[i].date.slice(2, 7) : ''
+          },
+          grid: { display: false }
+        },
+        y: {
+          min: 0, max: 100,
+          position: 'right',
+          ticks: {
+            stepSize: 25,
+            color: '#8A9BB0',
+            font: { family: 'JetBrains Mono', size: 10 }
+          },
+          grid: { color: '#DDE3EC', lineWidth: 0.5 }
+        }
+      }
+    },
+    plugins: [bandPlugin]
+  });
+}
+
+// 기간 버튼
+document.addEventListener('click', e => {
+  const b = e.target.closest('.sh-btn');
+  if (!b) return;
+  document.querySelectorAll('.sh-btn').forEach(x => x.classList.remove('active'));
+  b.classList.add('active');
+  renderScoreHistory(parseInt(b.dataset.range, 10));
+});
+
 </script>
 </body>
 </html>
